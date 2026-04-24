@@ -33,6 +33,20 @@ LAST_PROMPT_FILE="$ROOT/data/last_prompt.ts"
 INJECTED_FILE="$ROOT/data/last_injected.ts"
 STALE_SECONDS=180
 
+# Causal explainer glue — all guarded by the sentinel file so the hot
+# path degrades to a single `[[ -f ]]` stat when the feature is off.
+EXPLAINER_SENTINEL="$ROOT/data/explainer.enabled"
+EVENTS_FILE="$ROOT/stats/events.jsonl"
+NARRATIVE_FILE="$ROOT/stats/explainer_narrative.txt"
+
+# Emit one JSON event to stats/events.jsonl. No-op when the explainer
+# is disabled or jq is unavailable. Designed to add <5ms to the hook.
+log_event() {
+  [[ -f "$EXPLAINER_SENTINEL" ]] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  printf '%s\n' "$1" >> "$EVENTS_FILE" 2>/dev/null || true
+}
+
 # Read the event payload off stdin (Claude Code pipes JSON). If jq is
 # missing or stdin is empty (manual test invocation), default to
 # UserPromptSubmit behavior — fail safe, since that path is the one
@@ -69,6 +83,14 @@ if [[ -s "$ACTIVE_FILE" ]]; then
     tier=$(head -n1 "$ACTIVE_FILE" | sed -n 's/^TIER=//p')
     if [[ "$tier" == "block" ]]; then
       body=$(tail -n +2 "$ACTIVE_FILE")
+      if [[ -f "$EXPLAINER_SENTINEL" ]] && command -v jq >/dev/null 2>&1; then
+        sid=$(printf '%s' "$input" | jq -r '.session_id // ""' 2>/dev/null)
+        pc=$(printf '%s' "$input" | jq -r '(.prompt // "") | length' 2>/dev/null)
+        [[ "$pc" =~ ^[0-9]+$ ]] || pc=0
+        sid_j=$(printf '%s' "$sid" | jq -Rs . 2>/dev/null)
+        ts_ms=$(date +%s%3N 2>/dev/null); [[ "$ts_ms" == *N ]] && ts_ms="${now}000"
+        log_event "$(printf '{"ts":%s,"ts_ms":%s,"type":"blocked_attempt","session_id":%s,"seq":0,"tier":"block","prompt_chars":%s}' "$now" "$ts_ms" "$sid_j" "$pc")"
+      fi
       printf '%s\n' "$body" >&2
       exit 2
     fi
@@ -77,6 +99,21 @@ fi
 
 # Not blocked — real engagement. Update activity signal.
 : > "$LAST_PROMPT_FILE"
+
+if [[ -f "$EXPLAINER_SENTINEL" ]] && command -v jq >/dev/null 2>&1; then
+  sid=$(printf '%s' "$input" | jq -r '.session_id // ""' 2>/dev/null)
+  cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
+  pc=$(printf '%s' "$input" | jq -r '(.prompt // "") | length' 2>/dev/null)
+  [[ "$pc" =~ ^[0-9]+$ ]] || pc=0
+  current_tier=""
+  [[ -s "$ACTIVE_FILE" ]] && current_tier=$(head -n1 "$ACTIVE_FILE" | sed -n 's/^TIER=//p')
+  [[ -z "$current_tier" ]] && current_tier="none"
+  sid_j=$(printf '%s' "$sid" | jq -Rs . 2>/dev/null)
+  cwd_j=$(printf '%s' "$cwd" | jq -Rs . 2>/dev/null)
+  tier_j=$(printf '%s' "$current_tier" | jq -Rs . 2>/dev/null)
+  ts_ms=$(date +%s%3N 2>/dev/null); [[ "$ts_ms" == *N ]] && ts_ms="${now}000"
+  log_event "$(printf '{"ts":%s,"ts_ms":%s,"type":"prompt","session_id":%s,"seq":0,"tier":%s,"prompt_chars":%s,"cwd":%s}' "$now" "$ts_ms" "$sid_j" "$tier_j" "$pc" "$cwd_j")"
+fi
 
 [[ -s "$ACTIVE_FILE" ]] || exit 0
 active_mtime=$(mtime_of "$ACTIVE_FILE")
@@ -95,6 +132,17 @@ if [[ "$tier" == "nudge" ]]; then
   if (( active_mtime > injected_mtime )); then
     touch "$INJECTED_FILE"
     printf '%s\n' "$body"
+    # Append the causal explanation when the analyzer has produced one
+    # for the CURRENT tier-epoch. Stale narratives (mtime older than
+    # active.txt) are silently dropped — better no context than wrong
+    # context.
+    if [[ -f "$EXPLAINER_SENTINEL" && -s "$NARRATIVE_FILE" ]]; then
+      narr_mtime=$(mtime_of "$NARRATIVE_FILE")
+      if (( narr_mtime >= active_mtime )); then
+        printf '\nWhy you specifically:\n'
+        cat "$NARRATIVE_FILE"
+      fi
+    fi
   fi
   exit 0
 fi

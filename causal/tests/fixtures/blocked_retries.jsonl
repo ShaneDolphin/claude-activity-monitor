@@ -1,0 +1,4 @@
+{"ts":3000,"ts_ms":3000000,"type":"tier_change","seq":1,"from":"nudge","to":"block","streak_min":120,"reason":"threshold_crossed"}
+{"ts":3020,"ts_ms":3020000,"type":"blocked_attempt","seq":2,"tier":"block","streak_min_at_block":120,"prompt_chars":10}
+{"ts":3050,"ts_ms":3050000,"type":"blocked_attempt","seq":3,"tier":"block","streak_min_at_block":121,"prompt_chars":8}
+{"ts":3100,"ts_ms":3100000,"type":"blocked_attempt","seq":4,"tier":"block","streak_min_at_block":121,"prompt_chars":15}

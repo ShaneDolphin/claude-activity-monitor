@@ -1,0 +1,8 @@
+{"ts":1000,"ts_ms":1000000,"type":"prompt","seq":1,"tier":"none","prompt_chars":40}
+{"ts":1010,"ts_ms":1010000,"type":"tool_use","seq":2,"tool":"Edit","target":"src/foo.py","ok":true}
+{"ts":1011,"ts_ms":1011000,"type":"file_edit","seq":3,"path":"src/foo.py","tool":"Edit","mode":"edit"}
+{"ts":1060,"ts_ms":1060000,"type":"tool_use","seq":4,"tool":"Edit","target":"src/foo.py","ok":true}
+{"ts":1061,"ts_ms":1061000,"type":"file_edit","seq":5,"path":"src/foo.py","tool":"Edit","mode":"edit"}
+{"ts":1120,"ts_ms":1120000,"type":"tool_use","seq":6,"tool":"Edit","target":"src/foo.py","ok":true}
+{"ts":1121,"ts_ms":1121000,"type":"file_edit","seq":7,"path":"src/foo.py","tool":"Edit","mode":"edit"}
+{"ts":1180,"ts_ms":1180000,"type":"file_edit","seq":8,"path":"src/foo.py","tool":"Edit","mode":"edit"}

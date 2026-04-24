@@ -117,18 +117,31 @@ if (( idle_min > 0 )) && [[ -n "$tier" ]]; then
     suffix=$(printf 'break: %dm left' "$break_left")
   fi
   if [[ "$tier" == "block" ]]; then
-    printf 'BLOCKED · %s' "$suffix"
+    line=$(printf 'BLOCKED · %s' "$suffix")
   else
-    printf '%s' "$suffix"
+    line="$suffix"
   fi
 else
   if [[ "$tier" == "block" ]]; then
     if (( break_left == 0 )); then
-      printf 'BLOCKED · break · done, resetting'
+      line='BLOCKED · break · done, resetting'
     else
-      printf 'BLOCKED · break: %dm left' "$break_left"
+      line=$(printf 'BLOCKED · break: %dm left' "$break_left")
     fi
   else
-    printf '%dm since break · blocked in %dm' "$mins" "$blocked_in"
+    line=$(printf '%dm since break · blocked in %dm' "$mins" "$blocked_in")
   fi
 fi
+
+# Causal explainer suffix. Gated on the feature sentinel AND freshness
+# (older than 5 min = likely stale across tier epochs; prefer silence).
+REASON_FILE="$ROOT/stats/explainer_reason.txt"
+SENTINEL="$ROOT/data/explainer.enabled"
+if [[ -n "$tier" && -f "$SENTINEL" && -s "$REASON_FILE" ]]; then
+  reason_age=$(( now - $(mtime "$REASON_FILE") ))
+  if (( reason_age < 300 )); then
+    reason=$(head -c 60 "$REASON_FILE" | tr -d '\n')
+    [[ -n "$reason" ]] && line="${line} · ${reason}"
+  fi
+fi
+printf '%s' "$line"

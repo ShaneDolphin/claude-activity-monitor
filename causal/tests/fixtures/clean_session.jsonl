@@ -1,0 +1,3 @@
+{"ts":4000,"ts_ms":4000000,"type":"prompt","seq":1,"tier":"none","prompt_chars":50}
+{"ts":4100,"ts_ms":4100000,"type":"tool_use","seq":2,"tool":"Read","target":"README.md","ok":true}
+{"ts":4200,"ts_ms":4200000,"type":"tool_use","seq":3,"tool":"Grep","target":"authentication","ok":true}

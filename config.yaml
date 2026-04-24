@@ -58,3 +58,31 @@ block_notification_body:  "{mins} min with no break. Claude Code is paused until
 nudge_audio_file: ""
 block_audio_file: "assets/block.mp3"
 release_audio_file: "assets/release.mp3"
+
+# --- Causal explainer ---------------------------------------------------
+# When enabled, monitor.sh reads stats/events.jsonl on each active tier
+# tick and writes a short causal explanation of *why* this streak looks
+# like one worth breaking from (e.g. "you've edited foo.py 4 times and
+# your test has failed 3 times in the last 10 min"). Rendered into:
+#   - Claude's reply, below the nudge poem
+#   - statusline.sh, as a trailing "· <short reason>"
+#   - SwiftBar dropdown, as a "Why blocked?" submenu
+# Disable by setting explainer_enabled to false — every surface reverts
+# to today's exact output.
+
+explainer_enabled: true
+explainer_max_events: 2000              # cap events read per analysis
+explainer_refresh_seconds: 60           # min gap between re-analyses in a tier
+explainer_tone: "gentle"                # gentle | blunt | dry
+explainer_include_mermaid: false        # also emit stats/explainer_graph.mmd
+
+# Rule thresholds
+explainer_thrash_file_count: 3
+explainer_thrash_window_seconds: 300
+explainer_test_loop_window_seconds: 600
+explainer_blocked_retry_count: 2
+explainer_timeout_pileup_count: 2
+explainer_timeout_pileup_window_seconds: 900
+explainer_context_thrash_files: 6
+explainer_context_thrash_window_seconds: 600
+explainer_nudge_grind_prompts: 3

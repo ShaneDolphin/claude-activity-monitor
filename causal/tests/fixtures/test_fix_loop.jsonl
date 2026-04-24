@@ -1,0 +1,5 @@
+{"ts":2000,"ts_ms":2000000,"type":"tool_fail","seq":1,"tool":"Bash","target":"pytest tests/","error":"2 failed","error_class":"exit_nonzero"}
+{"ts":2060,"ts_ms":2060000,"type":"file_edit","seq":2,"path":"src/bar.py","tool":"Edit","mode":"edit"}
+{"ts":2120,"ts_ms":2120000,"type":"tool_fail","seq":3,"tool":"Bash","target":"pytest tests/","error":"1 failed","error_class":"exit_nonzero"}
+{"ts":2200,"ts_ms":2200000,"type":"file_edit","seq":4,"path":"src/bar.py","tool":"Edit","mode":"edit"}
+{"ts":2260,"ts_ms":2260000,"type":"tool_fail","seq":5,"tool":"Bash","target":"pytest tests/","error":"1 failed","error_class":"exit_nonzero"}

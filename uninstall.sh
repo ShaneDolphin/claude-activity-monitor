@@ -11,6 +11,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$ROOT/hook.sh"
+POST_TOOL_HOOK="$ROOT/post_tool_hook.sh"
 STATUSLINE="$ROOT/statusline.sh"
 MONITOR="$ROOT/monitor.sh"
 SETTINGS="$HOME/.claude/settings.json"
@@ -49,20 +50,23 @@ fi
 if [[ -f "$SETTINGS" ]]; then
   command -v jq >/dev/null || { echo "error: jq is required to edit $SETTINGS" >&2; exit 1; }
 
-  # Remove our hook entry from every event section it's in
-  # (UserPromptSubmit + Stop), dropping now-empty groups + sections.
+  # Remove our hook entries from every event section it's in
+  # (UserPromptSubmit + Stop + PostToolUse), dropping now-empty
+  # groups + sections. Takes both command paths because hook.sh and
+  # post_tool_hook.sh are distinct scripts.
   tmp=$(mktemp)
-  jq --arg cmd "$HOOK" '
+  jq --arg cmd1 "$HOOK" --arg cmd2 "$POST_TOOL_HOOK" '
     def strip(event):
       if .hooks[event] then
         .hooks[event] |= (
-          map(.hooks |= map(select(.command != $cmd))
+          map(.hooks |= map(select(.command != $cmd1 and .command != $cmd2))
               | select(.hooks | length > 0))
         )
         | if .hooks[event] == [] then del(.hooks[event]) else . end
       else . end;
     strip("UserPromptSubmit")
     | strip("Stop")
+    | strip("PostToolUse")
     | if .hooks == {} then del(.hooks) else . end
   ' "$SETTINGS" > "$tmp" && mv "$tmp" "$SETTINGS"
   echo "  ✓ hooks removed from $SETTINGS"
@@ -79,6 +83,15 @@ if [[ -f "$SETTINGS" ]]; then
 else
   echo "  · no $SETTINGS to edit"
 fi
+
+# Remove the explainer venv. Rebuilds trivially on next install.sh.
+if [[ -d "$ROOT/.venv" ]]; then
+  rm -rf "$ROOT/.venv"
+  echo "  ✓ explainer venv removed ($ROOT/.venv)"
+fi
+
+# Zero the sentinel so any lingering hook processes stop logging.
+rm -f "$ROOT/data/explainer.enabled" 2>/dev/null || true
 
 echo
 echo "Done. Your repo directory ($ROOT) is untouched — delete it if you want:"

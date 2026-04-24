@@ -14,6 +14,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$ROOT/hook.sh"
+POST_TOOL_HOOK="$ROOT/post_tool_hook.sh"
 MONITOR="$ROOT/monitor.sh"
 STATUSLINE="$ROOT/statusline.sh"
 SETTINGS="$HOME/.claude/settings.json"
@@ -21,7 +22,40 @@ SETTINGS="$HOME/.claude/settings.json"
 CONFIG="$ROOT/config.yaml"
 
 command -v jq >/dev/null || { echo "error: jq is required (brew install jq)" >&2; exit 1; }
-chmod +x "$HOOK" "$MONITOR" "$STATUSLINE" 2>/dev/null || true
+chmod +x "$HOOK" "$POST_TOOL_HOOK" "$MONITOR" "$STATUSLINE" 2>/dev/null || true
+
+# --- Python + PyRapide (causal explainer) ------------------------------
+# The explainer runs inside a repo-local venv so we never touch the
+# user's site-packages. monitor.sh invokes .venv/bin/python directly
+# (no PATH reliance). Re-running install.sh against an existing venv
+# is a no-op on the wire.
+PY=$(command -v python3 || true)
+if [[ -z "$PY" ]]; then
+  echo "error: python3 not found. Install Python 3.10+ (brew install python@3.12)" >&2
+  exit 1
+fi
+py_ver=$("$PY" -c 'import sys; print("{}.{}".format(*sys.version_info[:2]))' 2>/dev/null)
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null; then
+  echo "error: Python $py_ver found; explainer needs 3.10+." >&2
+  exit 1
+fi
+VENV="$ROOT/.venv"
+if [[ ! -x "$VENV/bin/python" ]]; then
+  "$PY" -m venv "$VENV" || {
+    echo "warn: venv creation failed; explainer rules will still run, diagram output disabled" >&2
+  }
+fi
+if [[ -x "$VENV/bin/pip" ]]; then
+  "$VENV/bin/pip" install --quiet --upgrade pip >/dev/null 2>&1 || true
+  # pyrapide: try PyPI first, fall back to the upstream GitHub repo.
+  if ! "$VENV/bin/python" -c 'import pyrapide' 2>/dev/null; then
+    "$VENV/bin/pip" install --quiet pyrapide pydantic >/dev/null 2>&1 \
+      || "$VENV/bin/pip" install --quiet pydantic \
+           "pyrapide @ git+https://github.com/ShaneDolphin/pyrapide.git" >/dev/null 2>&1 \
+      || "$VENV/bin/pip" install --quiet pydantic >/dev/null 2>&1 || true
+  fi
+  echo "✓ Python venv ready ($VENV)"
+fi
 
 mkdir -p "$(dirname "$SETTINGS")"
 [[ -f "$SETTINGS" ]] || echo '{}' > "$SETTINGS"
@@ -105,6 +139,17 @@ jq --arg cmd "$HOOK" '
 ' "$SETTINGS" > "$tmp" && mv "$tmp" "$SETTINGS"
 
 echo "✓ hook (UserPromptSubmit) registered in $SETTINGS"
+
+# PostToolUse hook for the causal explainer. Same idempotent pattern.
+tmp=$(mktemp)
+jq --arg cmd "$POST_TOOL_HOOK" '
+  .hooks //= {}
+  | .hooks.PostToolUse //= []
+  | if any(.hooks.PostToolUse[]?; .hooks[]?.command == $cmd) | not
+    then .hooks.PostToolUse += [{"hooks": [{"type": "command", "command": $cmd}]}]
+    else . end
+' "$SETTINGS" > "$tmp" && mv "$tmp" "$SETTINGS"
+echo "✓ post-tool hook (PostToolUse) registered in $SETTINGS"
 
 # --- Statusline (Claude Code statusLine widget) ------------------------
 # Only install if the user doesn't already have a statusLine and
@@ -214,6 +259,28 @@ if [[ -n "$sl_out" ]]; then
   echo "  ✓ statusline renders: $sl_out"
 else
   echo "  ✗ statusline produced no output — check $STATUSLINE"
+  fail=1
+fi
+
+# PostToolUse hook registered.
+if jq -e --arg cmd "$POST_TOOL_HOOK" '
+    any(.hooks.PostToolUse[]?; .hooks[]?.command == $cmd)
+  ' "$SETTINGS" >/dev/null; then
+  echo "  ✓ post-tool hook (PostToolUse) registered"
+else
+  echo "  ✗ post-tool hook NOT registered"
+  fail=1
+fi
+
+# Explainer Python dependencies importable.
+if [[ -x "$VENV/bin/python" ]] && "$VENV/bin/python" -c 'import pydantic' 2>/dev/null; then
+  if "$VENV/bin/python" -c 'import pyrapide' 2>/dev/null; then
+    echo "  ✓ explainer deps importable (pyrapide + pydantic)"
+  else
+    echo "  · explainer deps partial (pydantic ok, pyrapide missing — Mermaid output disabled, rules still run)"
+  fi
+else
+  echo "  ✗ explainer deps not importable — try: $VENV/bin/pip install pydantic pyrapide"
   fail=1
 fi
 

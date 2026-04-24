@@ -28,6 +28,21 @@ line=$("$REPO/statusline.sh" </dev/null 2>/dev/null)
 
 echo "$line"
 echo "---"
+# Causal explanation — only show the submenu when the analyzer has
+# produced a narrative for the current tier-epoch. Empty narrative
+# file = feature disabled or no tier is active; stay silent.
+NARRATIVE="$REPO/stats/explainer_narrative.txt"
+if [[ -s "$NARRATIVE" ]]; then
+  echo "Why blocked?"
+  # Each line of the narrative becomes a SwiftBar submenu entry. `--`
+  # is SwiftBar's submenu prefix. Pipe chars would confuse SwiftBar's
+  # parameter parser, so swap them for dashes.
+  while IFS= read -r ln; do
+    [[ -z "$ln" ]] && continue
+    echo "-- ${ln//|/-}"
+  done < "$NARRATIVE"
+  echo "---"
+fi
 echo "Refresh now | refresh=true"
 echo "Reset streak (rm stats/active.txt) | bash='/bin/rm' param1='-f' param2='$REPO/stats/active.txt' terminal=false refresh=true"
 echo "Tail monitor log | bash='/usr/bin/open' param1='-a' param2='Terminal' param3='$REPO/data/monitor.log' terminal=false"

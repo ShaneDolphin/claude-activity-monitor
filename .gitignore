@@ -1,5 +1,13 @@
 data/
 stats/activity.log
 stats/active.txt
+stats/events.jsonl
+stats/events.jsonl.1
+stats/explainer_narrative.txt
+stats/explainer_reason.txt
+stats/explainer_graph.mmd
+.venv/
+__pycache__/
+*.pyc
 .DS_Store
 *.bak-*
